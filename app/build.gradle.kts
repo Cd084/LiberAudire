@@ -23,8 +23,8 @@ android {
         applicationId = "ca.liberaudire"
         minSdk = 33 // Android 13
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
     }
 
     signingConfigs {
@@ -35,6 +35,22 @@ android {
                 keyAlias = keyProps.getProperty("keyAlias")
                 keyPassword = keyProps.getProperty("keyPassword")
             }
+        }
+    }
+
+    // Two builds of the same app (same id and key, so either updates the other):
+    // the APK on GitHub releases, and the app bundle for Google Play.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+            // Plain http:// Plex addresses are allowed (e.g. a server with secure connections off).
+            buildConfigField("boolean", "HTTPS_ONLY", "false")
+        }
+        create("play") {
+            dimension = "store"
+            // Google Play build: every connection is encrypted.
+            buildConfigField("boolean", "HTTPS_ONLY", "true")
         }
     }
 

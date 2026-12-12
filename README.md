@@ -7,7 +7,7 @@ An Android audiobook player for your own Plex server, built for the car and for 
 - Keeps listening going **without signal**: it caches ahead while streaming, downloads whole books automatically, and lets you download books in advance.
 - **Progress syncs with Plex**, so you can switch between LiberAudīre and other Plex apps.
 
-LiberAudīre is an independent, free project. It is not affiliated with or endorsed by Plex.
+LiberAudīre is an independent, free project. It is not affiliated with or endorsed by Plex. It collects nothing; see the [privacy policy](PRIVACY.md).
 
 | Library | Player | Hold to skip a custom amount | Offline settings |
 |---|---|---|---|
@@ -109,7 +109,7 @@ You need JDK 17 or newer, and the Android SDK with platform 37.1:
 
 ```sh
 ./gradlew assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease    # signed with the key named in key.properties, otherwise the debug key
+./gradlew assembleGithubRelease    # signed with the key named in key.properties, otherwise the debug key
 ```
 
 `key.properties` (not in git) holds `storeFile`, `storePassword`, `keyAlias` and `keyPassword` for your own signing key.

@@ -1,5 +1,6 @@
 package ca.liberaudire.plex
 
+import ca.liberaudire.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -275,7 +276,10 @@ class PlexServer(
 
     /** Tries all addresses at once; local first, then remote, then Plex relay. */
     suspend fun connect(): String? = coroutineScope {
-        val ordered = info.connections.sortedBy { (if (it.relay) 2 else if (it.local) 0 else 1) }
+        val ordered = info.connections
+            // Google Play build: encrypted (https://, e.g. plex.direct) addresses only.
+            .filter { !BuildConfig.HTTPS_ONLY || it.uri.startsWith("https://", ignoreCase = true) }
+            .sortedBy { (if (it.relay) 2 else if (it.local) 0 else 1) }
         val results = ordered.map { c -> async(Dispatchers.IO) { c.uri.takeIf { reachable(it) } } }.awaitAll()
         baseUrl = results.firstOrNull { it != null }
         baseUrl?.let { lastBaseUrl = it; onConnected(it) }

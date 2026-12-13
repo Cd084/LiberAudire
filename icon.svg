@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <!-- LiberAudire app icon (mirrors app/src/main/res/drawable/ic_launcher_foreground.xml on navy) -->
+  <rect width="108" height="108" rx="24" fill="#101826"/>
+  <path fill="#E0B04A" d="M30,40 C38,36 46,36 52,40 L52,72 C46,68 38,68 30,72 Z"/>
+  <path fill="#F2D38A" d="M56,40 C62,36 70,36 78,40 L78,72 C70,68 62,68 56,72 Z"/>
+  <path fill="none" stroke="#E0B04A" stroke-width="3" stroke-linecap="round" d="M44,30 Q54,22 64,30"/>
+  <path fill="none" stroke="#E0B04A" stroke-width="3" stroke-linecap="round" d="M38,26 Q54,14 70,26"/>
+</svg>

@@ -59,6 +59,10 @@ encrypted (HTTPS).
   (<https://app.plex.tv/desktop/#!/settings/devices/all>).
 - Listening progress stored by Plex is part of your Plex account and can be
   changed or removed there (for example "Mark as unplayed").
+- LiberAudīre has no accounts of its own: you sign in with your Plex account.
+  To delete that account and the data Plex holds, follow Plex's instructions at
+  <https://support.plex.tv/articles/delete-your-account/> (in your Plex account
+  settings).
 
 ## Children
 

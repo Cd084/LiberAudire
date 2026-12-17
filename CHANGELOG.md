@@ -2,6 +2,10 @@
 
 LiberAudīre's version is `versionName` / `versionCode` in `app/build.gradle.kts`. Each release gets a git tag `vX.Y.Z`; GitHub then builds the signed APK and attaches it to the release.
 
+## 0.2.1 — 2026-12-17
+
+- The mini player at the bottom no longer hides under the navigation buttons on phones using three-button navigation (or a tablet taskbar).
+
 ## 0.2.0 — 2026-12-11
 
 - Now also built for Google Play. The Play build connects to Plex servers only over encrypted (https) addresses; the GitHub APK still allows plain http. Both are signed with the same key, so either one updates the other.

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -282,7 +283,7 @@ fun MiniPlayer(vm: AppViewModel, onOpen: () -> Unit) {
                 Modifier.fillMaxWidth(), color = Gold,
             )
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(8.dp).padding(bottom = 16.dp),
+                Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(8.dp).navigationBarsPadding(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Cover(vm.artUrl(n.book.book.thumb, 200), Modifier.size(48.dp))

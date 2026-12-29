@@ -13,6 +13,19 @@ LiberAudīre is an independent, free project. It is not affiliated with or endor
 |---|---|---|---|
 | <img src="docs/screenshots/home.png" width="200" alt="Library"> | <img src="docs/screenshots/player.png" width="200" alt="Player"> | <img src="docs/screenshots/skip.png" width="200" alt="Custom skip"> | <img src="docs/screenshots/settings.png" width="200" alt="Offline settings"> |
 
+## Help test it on Google Play
+
+LiberAudīre is on its way to Google Play. Before Google lets a new app go public, it has to be tested by **at least 12 people for 14 days in a row**, and I'm looking for testers.
+
+1. Join the tester group: <https://groups.google.com/g/liberaudire-testers>
+2. Open <https://play.google.com/apps/testing/ca.liberaudire> with the same Google account and tap **Become a tester**.
+3. Install LiberAudīre from the **Play Store app on your phone**. The test can take a few hours to show up there, and the website's download link often says "not found" for test apps.
+4. Keep it installed for at least 14 days.
+
+You need Android 13 or newer. To play books you need access to a Plex server with audiobooks, but you can install it and look around without one. If you already use the APK from GitHub, the Play version installs over it and keeps your downloads and progress.
+
+Bugs and ideas: [open an issue](https://github.com/Cd084/LiberAudire/issues). If you're a developer also looking for testers, mention your app in the issue and I'll test yours in return.
+
 ## Install
 
 1. Requires **Android 13 or newer**.

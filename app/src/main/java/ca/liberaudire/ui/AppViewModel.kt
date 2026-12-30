@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionToken
 import ca.liberaudire.App
 import ca.liberaudire.data.Bookmark
@@ -189,7 +190,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun booksBy(authorKey: String): List<Book> = g.server.value?.booksBy(authorKey) ?: emptyList()
+    /** An author's books, from Plex when it can be reached, else the last copy seen. */
+    suspend fun booksBy(authorKey: String): List<Book> {
+        val fresh = g.server.value?.let { runCatching { it.booksBy(authorKey) }.getOrNull() }
+        if (fresh != null) g.store.saveList("author-$authorKey", fresh)
+        return fresh ?: g.store.list("author-$authorKey")
+    }
+
+    /** Route to an author's page. */
+    fun authorRoute(book: Book): String? =
+        book.authorKey?.let { "author/$it/${java.net.URLEncoder.encode(book.author, "UTF-8")}" }
 
     suspend fun search(q: String): List<Book> {
         val section = prefs.libraryKey ?: return emptyList()
@@ -204,7 +214,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return fresh ?: g.store.book(key)
     }
 
-    fun artUrl(thumb: String?, size: Int = 400) = g.server.value?.artUrl(thumb, size)
+    /** Cover address: saved on the phone, so it shows at once and offline (see ArtCache). */
+    fun artUrl(thumb: String?, size: Int = 400) = g.art.uri(thumb, size)?.toString()
 
     // ------------------------------------------------------------ player
 
@@ -215,7 +226,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
-            val c = MediaController.Builder(app, token).buildAsync().await()
+            val c = MediaController.Builder(app, token)
+                .setListener(object : MediaController.Listener {
+                    // e.g. "Can't reach the server, and this book isn't saved on the phone yet."
+                    override fun onError(controller: MediaController, sessionError: SessionError) {
+                        _error.value = sessionError.message
+                    }
+                })
+                .buildAsync().await()
             controller = c
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) = updateNow()

@@ -124,6 +124,10 @@ class Store(context: Context) {
     // ---- last-seen lists (offline browsing) ----
     fun saveList(name: String, books: List<Book>) = save("list-$name.json", ListSerializer(Book.serializer()), books)
     fun list(name: String): List<Book> = load("list-$name.json", ListSerializer(Book.serializer()), emptyList())
+    fun saveAuthors(authors: List<ca.liberaudire.plex.Meta>) =
+        save("list-authors.json", ListSerializer(ca.liberaudire.plex.Meta.serializer()), authors)
+    fun authors(): List<ca.liberaudire.plex.Meta> =
+        load("list-authors.json", ListSerializer(ca.liberaudire.plex.Meta.serializer()), emptyList())
 
     /** Clears the signed-in person's own data (sign-out / profile switch).
      *  Downloads and book details stay: they're the same files for everyone. */

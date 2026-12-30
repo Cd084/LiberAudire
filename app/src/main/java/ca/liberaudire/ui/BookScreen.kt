@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import ca.liberaudire.plex.Book
 import ca.liberaudire.plex.BookDetail
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,6 +58,9 @@ import ca.liberaudire.plex.BookDetail
 fun BookScreen(vm: AppViewModel, nav: NavHostController, key: String) {
     var detail by remember { mutableStateOf<BookDetail?>(vm.g.store.book(key)) }
     LaunchedEffect(key) { vm.book(key)?.let { detail = it } }
+    var moreByAuthor by remember { mutableStateOf<List<Book>>(emptyList()) }
+    val authorKey = detail?.book?.authorKey
+    LaunchedEffect(authorKey) { if (authorKey != null) moreByAuthor = vm.booksBy(authorKey) }
     val now by vm.now.collectAsStateWithLifecycle()
     val dl by vm.g.downloads.states.collectAsStateWithLifecycle()
     val progressMap by vm.g.store.progress.collectAsStateWithLifecycle()
@@ -87,7 +92,7 @@ fun BookScreen(vm: AppViewModel, nav: NavHostController, key: String) {
                     Spacer(Modifier.width(16.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(d.book.title, style = MaterialTheme.typography.titleLarge)
-                        Text(d.book.author, color = Gold)
+                        AuthorLink(vm, nav, d.book)
                         d.book.year?.let { Text("$it", color = Color(0xFFA9B2C3)) }
                         Text("${fmtLong(d.durationMs)} · ${d.tracks.size} ${if (d.tracks.size == 1) "file" else "parts"}", color = Color(0xFFA9B2C3))
                         if (d.sizeBytes > 0) Text("%.0f MB".format(d.sizeBytes / 1e6), color = Color(0xFFA9B2C3))
@@ -144,6 +149,20 @@ fun BookScreen(vm: AppViewModel, nav: NavHostController, key: String) {
                 }
             }
 
+            val others = moreByAuthor.filter { it.key != key }
+            if (others.isNotEmpty()) {
+                item {
+                    SectionTitle("More by ${d.book.author}")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(others, key = { it.key }) { b ->
+                            Box(Modifier.width(130.dp)) {
+                                BookCard(vm, b, bookProgress(vm, b.key), dl[b.key]?.complete == true) { nav.navigate("book/${b.key}") }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (d.tracks.size > 1) {
                 item { SectionTitle("Chapters") }
                 itemsIndexed(d.tracks) { i, t ->
@@ -159,6 +178,17 @@ fun BookScreen(vm: AppViewModel, nav: NavHostController, key: String) {
             }
         }
     }
+}
+
+/** The author's name; tap it for all their books. */
+@Composable
+fun AuthorLink(vm: AppViewModel, nav: NavHostController, book: Book, modifier: Modifier = Modifier) {
+    val route = vm.authorRoute(book)
+    Text(
+        book.author, color = Gold,
+        textDecoration = if (route != null) androidx.compose.ui.text.style.TextDecoration.Underline else null,
+        modifier = if (route != null) modifier.clickable { nav.navigate(route) }.padding(vertical = 4.dp) else modifier,
+    )
 }
 
 @Composable

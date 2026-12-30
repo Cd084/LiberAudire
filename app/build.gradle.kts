@@ -23,8 +23,8 @@ android {
         applicationId = "ca.liberaudire"
         minSdk = 33 // Android 13
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.1"
+        versionCode = 5
+        versionName = "0.2.2"
     }
 
     signingConfigs {

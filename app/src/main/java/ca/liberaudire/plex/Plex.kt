@@ -2,19 +2,28 @@ package ca.liberaudire.plex
 
 import ca.liberaudire.BuildConfig
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 val PlexJson = Json { ignoreUnknownKeys = true; coerceInputValues = true; explicitNulls = false }
 
@@ -256,43 +265,123 @@ fun plexHeaders(clientId: String) = mapOf(
 
 // ------------------------------------------------------------------ server
 
+/** Runs an OkHttp call without holding a thread; cancelling the coroutine cancels the call. */
+suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
+    cont.invokeOnCancellation { runCatching { cancel() } }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) {
+            if (cont.isActive) cont.resumeWithException(e)
+        }
+
+        override fun onResponse(call: Call, response: Response) {
+            if (cont.isActive) cont.resume(response) else response.close()
+        }
+    })
+}
+
 /**
  * Talks to one Plex server. Picks the best reachable address for the current
  * network (home address on Wi-Fi, the remote one on mobile data) and re-picks
  * after network changes or failures.
+ *
+ * The addresses come from plex.tv and go stale (a home internet address
+ * changes now and then, Plex's relay moves), so when none of them answers it
+ * asks plex.tv for the current list before giving up.
  */
 class PlexServer(
-    private val http: OkHttpClient,
-    val info: ServerInfo,
+    http: OkHttpClient,
+    info: ServerInfo,
     private val clientId: String,
-    /** Last address that worked (kept between launches), for cover images offline. */
+    /** Last address that worked (kept between launches). */
     @Volatile var lastBaseUrl: String? = null,
     private val onConnected: (String) -> Unit = {},
+    /** Asks plex.tv for this server's current addresses (null if it can't). */
+    private val freshInfo: suspend () -> ServerInfo? = { null },
+    /** Called when plex.tv gave different addresses, to save them. */
+    private val onInfoChanged: (ServerInfo) -> Unit = {},
 ) {
+    @Volatile var info: ServerInfo = info
+        private set
+
     @Volatile var baseUrl: String? = null
         private set
 
+    /** API calls give up on a dead connection quickly instead of hanging the car's lists. */
+    private val api = http.newBuilder()
+        .connectTimeout(8, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
     private val probeHttp = http.newBuilder().callTimeout(6, TimeUnit.SECONDS).build()
+    private val connecting = Mutex()
+    @Volatile private var lastRefresh = 0L
 
-    /** Tries all addresses at once; local first, then remote, then Plex relay. */
-    suspend fun connect(): String? = coroutineScope {
-        val ordered = info.connections
-            // Google Play build: encrypted (https://, e.g. plex.direct) addresses only.
-            .filter { !BuildConfig.HTTPS_ONLY || it.uri.startsWith("https://", ignoreCase = true) }
-            .sortedBy { (if (it.relay) 2 else if (it.local) 0 else 1) }
-        val results = ordered.map { c -> async(Dispatchers.IO) { c.uri.takeIf { reachable(it) } } }.awaitAll()
-        baseUrl = results.firstOrNull { it != null }
-        baseUrl?.let { lastBaseUrl = it; onConnected(it) }
-        baseUrl
+    /**
+     * The address to use, connecting first if needed. Callers at the same
+     * time (the car asks for several lists at once) share one attempt.
+     */
+    suspend fun connect(): String? = connecting.withLock {
+        baseUrl?.let { return@withLock it }
+        var found = probe(info.connections)
+        if (found == null && System.currentTimeMillis() - lastRefresh > 60_000) {
+            val before = info
+            refreshAddresses()
+            if (info !== before) found = probe(info.connections)
+        }
+        baseUrl = found
+        found?.let { lastBaseUrl = it; onConnected(it) }
+        found
     }
 
     fun invalidate() { baseUrl = null }
 
-    private fun reachable(uri: String): Boolean = try {
+    /** Gets this server's current addresses from plex.tv and keeps them if they changed. */
+    suspend fun refreshAddresses() {
+        val fresh = runCatching { freshInfo() }.getOrNull() ?: return
+        lastRefresh = System.currentTimeMillis()
+        if (fresh.connections != info.connections || fresh.accessToken != info.accessToken) {
+            info = fresh
+            onInfoChanged(fresh)
+            invalidate()
+        }
+    }
+
+    /**
+     * Tries all addresses at once. Prefers local, then remote, then Plex
+     * relay, but once one has answered it waits only briefly for a better
+     * one (on mobile data the home address never answers).
+     */
+    private suspend fun probe(connections: List<Connection>): String? = coroutineScope {
+        val ordered = connections
+            // Google Play build: encrypted (https://, e.g. plex.direct) addresses only.
+            .filter { !BuildConfig.HTTPS_ONLY || it.uri.startsWith("https://", ignoreCase = true) }
+            .sortedBy { (if (it.relay) 2 else if (it.local) 0 else 1) }
+        if (ordered.isEmpty()) return@coroutineScope null
+        val answers = Channel<Pair<Int, Boolean>>(ordered.size)
+        val jobs = ordered.mapIndexed { i, c -> launch { answers.send(i to reachable(c.uri)) } }
+        val heard = arrayOfNulls<Boolean>(ordered.size)
+        var best = -1
+        var deadline = Long.MAX_VALUE
+        for (n in ordered.indices) {
+            val answer = if (deadline == Long.MAX_VALUE) answers.receive()
+            else withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1)) { answers.receive() }
+            if (answer == null) break
+            val (i, ok) = answer
+            heard[i] = ok
+            if (ok && (best == -1 || i < best)) best = i
+            if (best != -1) {
+                if ((0 until best).all { heard[it] != null }) break // nothing better left to wait for
+                if (deadline == Long.MAX_VALUE) deadline = System.currentTimeMillis() + 1_500
+            }
+        }
+        jobs.forEach { it.cancel() }
+        ordered.getOrNull(best)?.uri
+    }
+
+    private suspend fun reachable(uri: String): Boolean = try {
         probeHttp.newCall(Request.Builder().url("$uri/identity").header("X-Plex-Token", info.accessToken).build())
-            .execute().use { it.isSuccessful }
+            .await().use { it.isSuccessful }
     } catch (e: IOException) {
         false
+    } catch (e: IllegalArgumentException) {
+        false // a malformed address
     }
 
     private suspend fun base(): String = baseUrl ?: connect() ?: throw PlexException("Can't reach ${info.name}")
@@ -300,17 +389,19 @@ class PlexServer(
     private suspend fun get(path: String): MediaContainer = withContext(Dispatchers.IO) {
         val b = base()
         try {
-            http.newCall(
+            api.newCall(
                 Request.Builder().url("$b$path").apply {
                     plexHeaders(clientId).forEach { (k, v) -> header(k, v) }
                     header("X-Plex-Token", info.accessToken)
                 }.build()
-            ).execute().use { resp ->
+            ).await().use { resp ->
                 if (!resp.isSuccessful) throw PlexException("${info.name} returned ${resp.code}")
                 PlexJson.decodeFromString<Envelope>(resp.body.string()).mc
             }
+        } catch (e: PlexException) {
+            throw e
         } catch (e: IOException) {
-            invalidate() // try the other addresses next time
+            if (baseUrl == b) invalidate() // try the other addresses next time
             throw e
         }
     }
@@ -373,10 +464,9 @@ class PlexServer(
     /** Stream/download URL for a file (token in the URL: the player can't add headers). */
     fun partUrl(partKey: String): String? = baseUrl?.let { "$it$partKey?X-Plex-Token=${info.accessToken}" }
 
-    /** Cover image URL. Uses the last working address when offline, so the
-     *  image loader finds its saved copy under the same URL. */
+    /** Cover image URL on the current address (covers are shown through [ca.liberaudire.art.ArtCache]). */
     fun artUrl(thumb: String?, size: Int = 600): String? {
-        val b = baseUrl ?: lastBaseUrl ?: return null
+        val b = baseUrl ?: return null
         if (thumb == null) return null
         val t = java.net.URLEncoder.encode(thumb, "UTF-8")
         return "$b/photo/:/transcode?width=$size&height=$size&minSize=1&url=$t&X-Plex-Token=${info.accessToken}"

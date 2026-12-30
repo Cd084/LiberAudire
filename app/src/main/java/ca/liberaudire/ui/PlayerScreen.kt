@@ -102,7 +102,7 @@ fun PlayerScreen(vm: AppViewModel, nav: NavHostController) {
             Cover(vm.artUrl(n.book.book.thumb, 800), Modifier.widthIn(max = 360.dp).fillMaxWidth(0.85f))
             Spacer(Modifier.height(20.dp))
             Text(n.book.book.title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(n.book.book.author, color = Gold)
+            AuthorLink(vm, nav, n.book.book)
             if (n.book.tracks.size > 1) {
                 Text(
                     "${n.book.chapterTitle(n.chapterIndex)} · ${n.chapterIndex + 1} of ${n.book.tracks.size}",

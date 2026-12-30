@@ -65,11 +65,16 @@ class Graph(val context: Context) {
 
     val plexTv = PlexTv(http, prefs.clientId)
 
-    /** A connection to [info], remembering the address that works. */
+    /** A connection to [info], remembering the address that works and keeping its address list current. */
     fun newServer(info: ca.liberaudire.plex.ServerInfo) = PlexServer(
         http, info, prefs.clientId,
         lastBaseUrl = prefs.lastBaseUrl.takeIf { prefs.server?.clientId == info.clientId },
-    ) { prefs.lastBaseUrl = it }
+        onConnected = { prefs.lastBaseUrl = it },
+        freshInfo = {
+            prefs.accountToken?.let { token -> plexTv.servers(token).firstOrNull { it.clientId == info.clientId } }
+        },
+        onInfoChanged = { fresh -> if (prefs.server?.clientId == fresh.clientId) prefs.server = fresh },
+    )
 
     private val _server = MutableStateFlow(prefs.server?.let { newServer(it) })
     /** The Plex server in use (null until signed in and chosen). */
@@ -123,9 +128,22 @@ class Graph(val context: Context) {
 
     val downloads = Downloads(this)
 
+    val art = ca.liberaudire.art.ArtCache(this)
+
+    @Volatile private var network: Network? = null
+
     init {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                // Moving between networks (home Wi-Fi -> mobile data) doesn't always
+                // report the old one lost first; either way the address may need to change.
+                if (network != this@Graph.network) {
+                    this@Graph.network = network
+                    server.value?.invalidate()
+                }
+            }
+
             override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
                 val wasOnline = _online.value
                 val wasUnmetered = _unmetered.value
@@ -136,17 +154,24 @@ class Graph(val context: Context) {
             }
 
             override fun onLost(network: Network) {
+                if (network != this@Graph.network) return // an old network, after we've moved on
+                this@Graph.network = null
                 _online.value = false
                 _unmetered.value = false
-                // Another network (e.g. mobile data instead of home Wi-Fi) may need another address.
                 server.value?.invalidate()
             }
         })
+        scope.launch { art.trim() }
     }
 
+    /** Also runs once at start, when the network is first seen working. */
     private fun onBackOnline() {
         server.value?.invalidate()
-        scope.launch { syncProgress() }
+        scope.launch {
+            // Addresses saved at sign-in go stale; get the current ones.
+            server.value?.refreshAddresses()
+            syncProgress()
+        }
     }
 
     // ---- progress sync ----

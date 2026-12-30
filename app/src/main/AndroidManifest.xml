@@ -60,6 +60,12 @@
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
+        <!-- Saved book covers for Android Auto and the media controls (read-only). -->
+        <provider
+            android:name=".art.ArtProvider"
+            android:authorities="${applicationId}.art"
+            android:exported="true" />
+
         <!-- Android Auto: this is a media app. -->
         <meta-data
             android:name="com.google.android.gms.car.application"

@@ -2,6 +2,11 @@
 
 LiberAudīre's version is `versionName` / `versionCode` in `app/build.gradle.kts`. Each release gets a git tag `vX.Y.Z`; GitHub then builds the signed APK and attaches it to the release.
 
+## 0.2.3 — 2027-01-01
+
+- Android Auto opens on Continue listening again; "More by …" is now the second folder.
+- Continue listening no longer shows books that were deleted from Plex or belong to a library you used before (unless they're downloaded). Their saved progress is kept.
+
 ## 0.2.2 — 2026-12-29
 
 - **Mobile data fix:** LiberAudīre now asks plex.tv for your server's current addresses at every start, when the network comes back, and whenever no address answers. Before, it kept the addresses from sign-in, so after your home internet address changed, nothing worked away from home.

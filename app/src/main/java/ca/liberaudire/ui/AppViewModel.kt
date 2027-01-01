@@ -176,15 +176,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val s = g.server.value ?: return
         viewModelScope.launch {
             loading.value = true
+            // The whole library first: Continue uses it to drop books that are gone.
+            runCatching { s.allBooks(section) }.onSuccess { allBooks.value = it; g.store.saveList("all", it) }
             runCatching { s.recentlyPlayed(section) }.onSuccess { remote ->
-                val local = g.store.progress.value.entries.filter { !it.value.finished }
-                    .sortedByDescending { it.value.updatedAt }.mapNotNull { g.store.book(it.key)?.book }
-                val merged = (local + remote).distinctBy { it.key }
+                val merged = (g.localInProgress() + remote).distinctBy { it.key }
                 continueListening.value = merged; g.store.saveList("continue", merged)
             }
             runCatching { s.recentlyAdded(section) }.onSuccess { recent.value = it; g.store.saveList("recent", it) }
             runCatching { s.authors(section) }.onSuccess { authors.value = it }
-            runCatching { s.allBooks(section) }.onSuccess { allBooks.value = it; g.store.saveList("all", it) }
             loading.value = false
             g.syncProgress()
         }

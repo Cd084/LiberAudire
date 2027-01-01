@@ -310,10 +310,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private suspend fun continueListening(): List<Book> {
-        val local = g.store.progress.value.entries
-            .filter { !it.value.finished }
-            .sortedByDescending { it.value.updatedAt }
-            .mapNotNull { g.store.book(it.key)?.book }
+        val local = g.localInProgress()
         val section = g.prefs.libraryKey
         val remote = section?.let { s -> g.server.value?.let { runCatching { it.recentlyPlayed(s) }.getOrNull() } }
         return (local + (remote ?: emptyList())).distinctBy { it.key }.take(30)
@@ -376,9 +373,9 @@ class PlaybackService : MediaLibraryService() {
             // something to show (and play from downloads) when Plex can't be reached.
             val items: List<MediaItem> = when {
                 parentId == "root" -> listOfNotNull(
+                    folder("continue", "Continue listening"),
                     // Finished a book? Its author's other books are one tap away while driving.
                     currentBook()?.takeIf { it.authorKey != null }?.let { folder("byauthor:${it.authorKey}", "More by ${it.author}") },
-                    folder("continue", "Continue listening"),
                     folder("downloads", "Downloaded"),
                     folder("recent", "Recently added"),
                     folder("authors", "Authors"),

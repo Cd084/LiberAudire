@@ -19,6 +19,7 @@ import ca.liberaudire.data.Prefs
 import ca.liberaudire.data.Progress
 import ca.liberaudire.data.Store
 import ca.liberaudire.playback.Downloads
+import ca.liberaudire.plex.Book
 import ca.liberaudire.plex.BookDetail
 import ca.liberaudire.plex.PlexServer
 import ca.liberaudire.plex.PlexTv
@@ -175,6 +176,21 @@ class Graph(val context: Context) {
     }
 
     // ---- progress sync ----
+
+    /**
+     * Books this phone has unfinished progress for, newest first. Books that
+     * are no longer in the current library (deleted from Plex, or from a
+     * library used before) are left out, unless they are downloaded.
+     */
+    fun localInProgress(library: List<Book> = store.list("all")): List<Book> {
+        val inLibrary = library.mapTo(HashSet()) { it.key }
+        val saved = store.downloads.value.keys
+        return store.progress.value.entries
+            .filter { !it.value.finished }
+            .filter { inLibrary.isEmpty() || it.key in inLibrary || it.key in saved }
+            .sortedByDescending { it.value.updatedAt }
+            .mapNotNull { store.book(it.key)?.book }
+    }
 
     /** Sends progress that couldn't reach Plex while offline. */
     suspend fun syncProgress() {
